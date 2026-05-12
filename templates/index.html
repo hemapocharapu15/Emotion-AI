@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>EmotionAI — Real-Time Detection</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root{
+      --bg:#f0f4ff; --white:#fff; --border:#e2e8f0;
+      --blue:#4f46e5; --blue2:#6366f1; --blue3:#ede9fe;
+      --text:#0f172a; --muted:#64748b; --muted2:#94a3b8;
+      --green:#16a34a; --red:#dc2626; --yellow:#d97706;
+      --orange:#f97316;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;min-height:100vh}
+
+    /* Navbar */
+    .nav{
+      background:var(--white);border-bottom:1px solid var(--border);
+      padding:0 32px;height:60px;display:flex;align-items:center;
+      justify-content:space-between;position:sticky;top:0;z-index:100;
+      box-shadow:0 1px 8px rgba(0,0,0,.06);
+    }
+    .nav-brand{display:flex;align-items:center;gap:10px}
+    .nav-icon{
+      width:36px;height:36px;border-radius:10px;
+      background:linear-gradient(135deg,#4f46e5,#7c3aed);
+      display:flex;align-items:center;justify-content:center;font-size:18px;
+    }
+    .nav-title{font-size:17px;font-weight:800;color:var(--text);letter-spacing:-.3px}
+    .nav-subtitle{font-size:11px;color:var(--muted);margin-top:1px}
+    .nav-links{display:flex;gap:6px}
+    .nav-link{
+      padding:7px 14px;border-radius:8px;font-size:13px;font-weight:500;
+      color:var(--muted);text-decoration:none;transition:.15s;
+    }
+    .nav-link:hover{background:#f1f5f9;color:var(--text)}
+    .nav-link.active{background:var(--blue3);color:var(--blue);font-weight:600}
+    .nav-badge{
+      padding:6px 14px;border-radius:8px;font-size:12px;font-weight:600;
+      background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;
+      text-decoration:none;
+    }
+
+    /* Layout */
+    .container{max-width:1300px;margin:0 auto;padding:28px 24px}
+    .page-header{margin-bottom:24px}
+    .page-header h1{font-size:26px;font-weight:800;color:var(--text);letter-spacing:-.4px}
+    .page-header p{font-size:14px;color:var(--muted);margin-top:4px}
+    .grid{display:grid;grid-template-columns:1fr 380px;gap:20px;align-items:start}
+
+    /* Camera card */
+    .camera-card{
+      background:var(--white);border-radius:20px;overflow:hidden;
+      border:1px solid var(--border);box-shadow:0 4px 20px rgba(0,0,0,.06);
+    }
+    .camera-header{
+      padding:16px 20px;border-bottom:1px solid var(--border);
+      display:flex;align-items:center;justify-content:space-between;
+      background:linear-gradient(135deg,#4f46e5,#7c3aed);
+    }
+    .camera-title{font-size:14px;font-weight:700;color:#fff;display:flex;align-items:center;gap:8px}
+    .live-dot{width:8px;height:8px;border-radius:50%;background:#4ade80;animation:pulse 1.5s infinite}
+    @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.6;transform:scale(1.3)}}
+    .camera-body{position:relative;background:#0f172a}
+    #video,#canvas-overlay{width:100%;display:block;border-radius:0}
+    #canvas-overlay{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+    #annotated-img{width:100%;display:none}
+    .camera-footer{padding:14px 20px;background:#f8fafc;border-top:1px solid var(--border);display:flex;gap:10px;align-items:center}
+    .btn{
+      padding:9px 20px;border-radius:9px;font-size:13px;font-weight:600;
+      border:none;cursor:pointer;transition:.2s;display:inline-flex;align-items:center;gap:7px;font-family:inherit;
+    }
+    .btn-primary{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;box-shadow:0 2px 10px rgba(79,70,229,.3)}
+    .btn-primary:hover{opacity:.9;transform:translateY(-1px)}
+    .btn-danger{background:#fff5f5;border:1.5px solid #fca5a5;color:#dc2626}
+    .btn-danger:hover{background:#fee2e2}
+    .btn-outline{background:var(--white);border:1.5px solid var(--border);color:var(--text)}
+    .btn-outline:hover{border-color:#4f46e5;color:#4f46e5;background:#ede9fe}
+    #fps-badge{font-size:11px;color:var(--muted);margin-left:auto;font-weight:500}
+
+    /* Emotion panel */
+    .panel{display:flex;flex-direction:column;gap:16px}
+
+    /* Current emotion card */
+    .emotion-card{
+      background:var(--white);border-radius:18px;padding:22px;
+      border:1px solid var(--border);box-shadow:0 4px 20px rgba(0,0,0,.05);
+      text-align:center;transition:.3s;
+    }
+    .emotion-emoji{font-size:56px;margin-bottom:10px;transition:.3s;display:block}
+    .emotion-name{font-size:24px;font-weight:800;margin-bottom:4px;transition:.3s}
+    .emotion-sub{font-size:13px;color:var(--muted)}
+    .confidence{
+      font-size:36px;font-weight:800;margin:10px 0 2px;
+      background:linear-gradient(135deg,#4f46e5,#7c3aed);
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    }
+
+    /* Emotion bars */
+    .bars-card{
+      background:var(--white);border-radius:18px;padding:20px;
+      border:1px solid var(--border);box-shadow:0 2px 10px rgba(0,0,0,.04);
+    }
+    .bars-title{font-size:13px;font-weight:700;color:var(--text);margin-bottom:14px;display:flex;align-items:center;gap:7px}
+    .bar-row{margin-bottom:10px}
+    .bar-label{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+    .bar-emotion{font-size:12.5px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px}
+    .bar-pct{font-size:12px;font-weight:700;color:var(--muted)}
+    .bar-track{height:8px;background:#f1f5f9;border-radius:99px;overflow:hidden}
+    .bar-fill{height:100%;border-radius:99px;transition:width .5s ease;width:0}
+
+    /* Stats row */
+    .stats-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .stat-mini{
+      background:var(--white);border-radius:13px;padding:14px;
+      border:1px solid var(--border);text-align:center;
+    }
+    .stat-mini-icon{font-size:20px;margin-bottom:6px;display:block}
+    .stat-mini-val{font-size:18px;font-weight:800;color:var(--text)}
+    .stat-mini-lbl{font-size:11px;color:var(--muted);margin-top:2px}
+
+    /* Chart card */
+    .chart-card{
+      background:var(--white);border-radius:18px;padding:18px;
+      border:1px solid var(--border);grid-column:1/-1;
+      box-shadow:0 2px 10px rgba(0,0,0,.04);
+    }
+    .chart-title{font-size:13px;font-weight:700;color:var(--text);margin-bottom:14px;display:flex;align-items:center;gap:7px}
+
+    /* Engine badge */
+    .engine-badge{
+      font-size:11px;padding:4px 10px;border-radius:99px;
+      background:#ede9fe;color:#4f46e5;font-weight:600;
+      display:inline-flex;align-items:center;gap:5px;margin-bottom:16px;
+    }
+
+    /* Overlay message */
+    .overlay-msg{
+      position:absolute;top:0;left:0;right:0;bottom:0;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;
+      background:rgba(15,23,42,.85);color:#fff;font-size:15px;
+      gap:12px;z-index:10;
+    }
+    .overlay-msg i{font-size:40px;opacity:.6}
+    .overlay-msg p{font-weight:500;opacity:.8}
+
+    .no-face-warn{
+      font-size:12px;padding:6px 12px;border-radius:8px;
+      background:#fffbeb;border:1px solid #fcd34d;color:#b45309;
+      margin-top:10px;display:none;
+    }
+
+    @media(max-width:900px){.grid{grid-template-columns:1fr}.panel{order:-1}}
+  </style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-brand">
+    <div class="nav-icon">🧠</div>
+    <div>
+      <div class="nav-title">EmotionAI</div>
+      <div class="nav-subtitle">Real-Time Facial Emotion Detection</div>
+    </div>
+  </div>
+  <div class="nav-links">
+    <a href="/" class="nav-link active"><i class="fas fa-camera me-1"></i>Live Detection</a>
+    <a href="/upload" class="nav-link"><i class="fas fa-image me-1"></i>Upload Image</a>
+    <a href="/analytics" class="nav-link"><i class="fas fa-chart-line me-1"></i>Analytics</a>
+  </div>
+  <a href="https://github.com/hemapocharapu15" class="nav-badge" target="_blank">
+    <i class="fab fa-github me-1"></i>GitHub
+  </a>
+</nav>
+
+<div class="container">
+  <div class="page-header">
+    <h1>🎭 Real-Time Emotion Detection</h1>
+    <p>Deep learning model detects 7 emotions from your webcam in real-time</p>
+  </div>
+
+  <div class="grid">
+    <!-- Camera -->
+    <div>
+      <div class="camera-card">
+        <div class="camera-header">
+          <div class="camera-title">
+            <div class="live-dot"></div>
+            Live Webcam Feed
+          </div>
+          <span id="status-badge" style="font-size:12px;color:rgba(255,255,255,.8);font-weight:500">Initializing...</span>
+        </div>
+        <div class="camera-body">
+          <video id="video" autoplay muted playsinline></video>
+          <canvas id="canvas-overlay" style="display:none"></canvas>
+          <div class="overlay-msg" id="overlay">
+            <i class="fas fa-camera"></i>
+            <p>Click "Start Camera" to begin</p>
+          </div>
+        </div>
+        <div class="camera-footer">
+          <button class="btn btn-primary" id="btn-start" onclick="startCamera()">
+            <i class="fas fa-play"></i> Start Camera
+          </button>
+          <button class="btn btn-danger" id="btn-stop" onclick="stopCamera()" style="display:none">
+            <i class="fas fa-stop"></i> Stop
+          </button>
+          <button class="btn btn-outline" onclick="resetSession()">
+            <i class="fas fa-rotate-right"></i> Reset
+          </button>
+          <span id="fps-badge">⚡ 0 FPS</span>
+        </div>
+      </div>
+
+      <!-- Live Chart -->
+      <div class="chart-card" style="margin-top:16px">
+        <div class="chart-title"><i class="fas fa-chart-area" style="color:#4f46e5"></i> Live Emotion Trend (last 20 detections)</div>
+        <canvas id="trendChart" height="120"></canvas>
+      </div>
+    </div>
+
+    <!-- Panel -->
+    <div class="panel">
+      <!-- Current emotion -->
+      <div class="emotion-card" id="emotion-card">
+        <span class="engine-badge" id="engine-badge">
+          <i class="fas fa-microchip"></i> Initializing...
+        </span>
+        <div class="emotion-emoji" id="emotion-emoji">🎭</div>
+        <div class="emotion-name" id="emotion-name" style="color:#4f46e5">Waiting...</div>
+        <div class="emotion-sub">Start camera to detect emotion</div>
+        <div class="confidence" id="confidence">—</div>
+        <div class="emotion-sub">confidence score</div>
+        <div class="no-face-warn" id="no-face-warn">
+          <i class="fas fa-triangle-exclamation me-1"></i>No face detected — please look at camera
+        </div>
+      </div>
+
+      <!-- Emotion bars -->
+      <div class="bars-card">
+        <div class="bars-title"><i class="fas fa-bars" style="color:#4f46e5"></i> All Emotions</div>
+        <div id="bars-container">
+          {% set bar_colors = {
+            'happy':'#22c55e','sad':'#3b82f6','angry':'#ef4444',
+            'fear':'#8b5cf6','disgust':'#84cc16','surprise':'#f59e0b','neutral':'#64748b'
+          } %}
+          {% for key, cfg in emotions.items() %}
+          <div class="bar-row" id="bar-{{ key }}">
+            <div class="bar-label">
+              <span class="bar-emotion">{{ cfg.emoji }} {{ cfg.label }}</span>
+              <span class="bar-pct" id="pct-{{ key }}">0%</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" id="fill-{{ key }}"
+                   style="background:{{ bar_colors.get(key,'#6366f1') }};width:0%"></div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Mini stats -->
+      <div class="stats-row">
+        <div class="stat-mini">
+          <span class="stat-mini-icon">🔍</span>
+          <div class="stat-mini-val" id="total-count">0</div>
+          <div class="stat-mini-lbl">Total Analyses</div>
+        </div>
+        <div class="stat-mini">
+          <span class="stat-mini-icon">🏆</span>
+          <div class="stat-mini-val" id="dominant-overall">—</div>
+          <div class="stat-mini-lbl">Most Detected</div>
+        </div>
+        <div class="stat-mini">
+          <span class="stat-mini-icon">📊</span>
+          <div class="stat-mini-val" id="mood-trend">—</div>
+          <div class="stat-mini-lbl">Mood Trend</div>
+        </div>
+        <div class="stat-mini">
+          <span class="stat-mini-icon">⏱</span>
+          <div class="stat-mini-val" id="duration">0m 0s</div>
+          <div class="stat-mini-lbl">Session Time</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<canvas id="capture-canvas" style="display:none"></canvas>
+
+<script>
+let video = document.getElementById('video');
+let captureCanvas = document.getElementById('capture-canvas');
+let isRunning = false;
+let stream = null;
+let detectInterval = null;
+let frameCount = 0, lastFpsTime = Date.now();
+
+// Chart setup
+const chartCtx = document.getElementById('trendChart').getContext('2d');
+const trendChart = new Chart(chartCtx, {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      { label: 'Happy',   data: [], borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,.1)',   tension: .4, fill: true, pointRadius: 2 },
+      { label: 'Sad',     data: [], borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,.1)',  tension: .4, fill: false, pointRadius: 2 },
+      { label: 'Angry',   data: [], borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,.1)',   tension: .4, fill: false, pointRadius: 2 },
+      { label: 'Neutral', data: [], borderColor: '#94a3b8', backgroundColor: 'rgba(148,163,184,.1)', tension: .4, fill: false, pointRadius: 2 },
+    ]
+  },
+  options: {
+    responsive: true, animation: { duration: 300 },
+    plugins: { legend: { position: 'top', labels: { font: { size: 11 }, boxWidth: 12 } } },
+    scales: {
+      y: { min: 0, max: 100, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } },
+      x: { grid: { display: false }, ticks: { font: { size: 9 }, maxTicksLimit: 8 } }
+    }
+  }
+});
+
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    document.getElementById('overlay').style.display = 'none';
+    document.getElementById('btn-start').style.display = 'none';
+    document.getElementById('btn-stop').style.display = 'flex';
+    document.getElementById('status-badge').textContent = '🟢 Live';
+    isRunning = true;
+    captureCanvas.width  = video.videoWidth  || 640;
+    captureCanvas.height = video.videoHeight || 480;
+    detectInterval = setInterval(detectEmotion, 1200);
+  } catch (e) {
+    alert('Camera access denied. Please allow camera permission and refresh.');
+  }
+}
+
+function stopCamera() {
+  isRunning = false;
+  clearInterval(detectInterval);
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  video.srcObject = null;
+  document.getElementById('btn-start').style.display = 'flex';
+  document.getElementById('btn-stop').style.display = 'none';
+  document.getElementById('status-badge').textContent = '⚪ Stopped';
+  document.getElementById('overlay').style.display = 'flex';
+}
+
+async function detectEmotion() {
+  if (!isRunning || video.readyState < 2) return;
+  const ctx = captureCanvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+  const imageData = captureCanvas.toDataURL('image/jpeg', 0.7);
+
+  try {
+    const res = await fetch('/api/detect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: imageData })
+    });
+    const data = await res.json();
+    if (data.error) return;
+
+    updateUI(data);
+    frameCount++;
+    const now = Date.now();
+    if (now - lastFpsTime >= 3000) {
+      const fps = (frameCount / ((now - lastFpsTime) / 1000)).toFixed(1);
+      document.getElementById('fps-badge').textContent = `⚡ ${fps} FPS`;
+      frameCount = 0; lastFpsTime = now;
+    }
+  } catch(e) { console.error(e); }
+}
+
+function updateUI(data) {
+  const { dominant, emotions, config, stats, chart, engine } = data;
+  const score = emotions[dominant] || 0;
+  const noFace = score === 0;
+
+  // Emotion card
+  document.getElementById('emotion-emoji').textContent = config.emoji;
+  document.getElementById('emotion-name').textContent  = config.label;
+  document.getElementById('emotion-name').style.color  = config.color;
+  document.getElementById('confidence').textContent    = noFace ? '—' : score.toFixed(1) + '%';
+  document.getElementById('emotion-card').style.background = noFace ? '#fff' : config.bg;
+  document.getElementById('no-face-warn').style.display = noFace ? 'block' : 'none';
+  document.getElementById('engine-badge').innerHTML = `<i class="fas fa-microchip"></i> ${engine || 'AI Engine'}`;
+
+  // Bars
+  Object.entries(emotions).forEach(([key, val]) => {
+    const fill = document.getElementById('fill-' + key);
+    const pct  = document.getElementById('pct-' + key);
+    if (fill) fill.style.width = val + '%';
+    if (pct)  pct.textContent  = val.toFixed(1) + '%';
+  });
+
+  // Stats
+  if (stats) {
+    document.getElementById('total-count').textContent    = stats.total;
+    document.getElementById('dominant-overall').textContent = stats.dominant ? capitalize(stats.dominant) : '—';
+    document.getElementById('mood-trend').textContent     = stats.trend || '—';
+    document.getElementById('duration').textContent       = stats.duration || '0m 0s';
+  }
+
+  // Chart
+  if (chart && chart.labels) {
+    trendChart.data.labels            = chart.labels;
+    trendChart.data.datasets[0].data  = chart.happy;
+    trendChart.data.datasets[1].data  = chart.sad;
+    trendChart.data.datasets[2].data  = chart.angry;
+    trendChart.data.datasets[3].data  = chart.neutral;
+    trendChart.update('none');
+  }
+}
+
+function resetSession() {
+  fetch('/api/reset', { method: 'POST' });
+  trendChart.data.labels = [];
+  trendChart.data.datasets.forEach(d => d.data = []);
+  trendChart.update();
+  ['total-count','dominant-overall','mood-trend'].forEach(id => document.getElementById(id).textContent = '—');
+}
+
+function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+</script>
+</body>
+</html>
